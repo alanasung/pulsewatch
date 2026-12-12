@@ -106,9 +106,15 @@ class Monitor:
     async def _prune_loop(self) -> None:
         keep_s = self.config.settings.retention_days * 86400
         while True:
-            deleted = await asyncio.to_thread(self.store.prune, keep_s)
-            if deleted:
-                log.info("pruned %d old results", deleted)
+            # Without this try, one locked-database error would end the task
+            # silently and the database would grow forever.
+            try:
+                deleted = await asyncio.to_thread(self.store.prune, keep_s)
+                if deleted:
+                    log.info("pruned %d old results", deleted)
+            except Exception:
+                self.metrics.record_db_error()
+                log.exception("prune failed; will retry in an hour")
             await asyncio.sleep(3600)
 
     def start(self) -> None:
