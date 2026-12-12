@@ -108,7 +108,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - `_loop`: first sleeps a random 0 to 5 s (**jitter**) so targets don't all fire together. Then it loops: it measures how long the probe took and sleeps `interval - elapsed` so the cadence stays steady.
 - `time.monotonic()` is used for durations because it never goes backwards.
 - The `try/except` with `log.exception` around `run_once` means a bug while handling one result logs a traceback but doesn't kill that target's loop.
-- `_prune_loop` deletes old data hourly.
+- `_prune_loop` deletes old data hourly. It catches its own errors: an uncaught exception would end the task silently (nobody awaits it until shutdown) and the database would grow forever.
 - `stop()` cancels every task and `gather(..., return_exceptions=True)` waits until they've all actually finished.
 
 - `make_session()` builds the one shared `aiohttp.ClientSession` with `TCPConnector(limit=0)`. The load test showed aiohttp's default limit of 100 connections caused false timeouts (LOADTEST.md); the docstring explains why removing it is safe.
@@ -125,7 +125,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 
 - `web.AppKey` is aiohttp's typed way of storing the `Monitor` on the app so handlers can reach it.
 - `/healthz` returns 503 if no probe has finished within `3 × shortest interval + 30 s`. This is "who monitors the monitor": Docker's `HEALTHCHECK` calls it.
-- `/status` merges config (every target, even ones not checked yet) with `latest()` and the 24 h `summary()`.
+- `/status` merges config (every target, even ones not checked yet) with `latest()`, the 24 h `summaries()` and 7-day `mean_times_to_recovery()` (three queries total, whatever the number of targets).
 - `/incidents?limit=` returns outages newest first, with `limit` checked to be 1 to 500 so one request can't dump the whole table. `/status` also includes `mttr_7d_s` per target.
 - `/targets/{name}/history` validates input: unknown target → 404; `hours` not a number or outside 0 to 720 → 400. `raise ... from None` hides the internal `ValueError` from the traceback.
 

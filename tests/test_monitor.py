@@ -178,3 +178,41 @@ def test_alerts_still_fire_when_database_writes_fail(make_store, monkeypatch):
     text = asyncio.run(main())
     assert len(sent) == 1 and sent[0].target == "db"  # alert went out anyway
     assert "pulsewatch_db_errors_total 2" in text  # save + open_incident both failed
+
+
+def test_prune_loop_survives_database_errors(make_store, monkeypatch):
+    async def main():
+        cfg = parse_config(
+            {"targets": [{"name": "db", "kind": "tcp", "host": "127.0.0.1", "port": 1}]}
+        )
+        async with aiohttp.ClientSession() as session:
+            store = make_store()
+            mon = Monitor(cfg, store, session)
+            calls = 0
+
+            def broken_prune(older_than_s):
+                nonlocal calls
+                calls += 1
+                raise RuntimeError("database is locked")
+
+            sleeps = 0
+
+            async def fast_sleep(_seconds):
+                nonlocal sleeps
+                sleeps += 1
+                if sleeps >= 3:
+                    raise asyncio.CancelledError
+                await real_sleep(0)
+
+            real_sleep = asyncio.sleep
+            monkeypatch.setattr(store, "prune", broken_prune)
+            monkeypatch.setattr("pulsewatch.monitor.asyncio.sleep", fast_sleep)
+            try:
+                await mon._prune_loop()
+            except asyncio.CancelledError:
+                pass
+            return calls, mon.metrics.render()
+
+    calls, metrics = asyncio.run(main())
+    assert calls == 3  # kept retrying after each failure
+    assert "pulsewatch_db_errors_total 3" in metrics
