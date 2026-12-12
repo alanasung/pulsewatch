@@ -54,6 +54,14 @@ p95 latency over 2 seconds for 10 minutes. Users will notice before anything is 
 2. Check whether all targets slowed down together. If so, the VPS itself may be overloaded: `top`, `free -m`, `docker stats`.
 3. Otherwise it's the target. Hand it to the target's owner with the graph.
 
+## PulsewatchDatabaseErrors
+
+pulsewatch couldn't write to SQLite. Probing and alerts keep working, but results and incidents aren't saved, so the status page and `/incidents` go stale.
+
+1. `df -h`: a full disk is the usual cause. Free space, or lower `retention_days` in config.
+2. `dc logs pulsewatch | grep "database write failed"` shows the exception.
+3. `database is locked` means something else has the DB file open (for example a long-running `sqlite3` session you left open). Close it.
+
 ## Everything is down
 
 1. From the VPS: `curl -sI https://example.com` and `dig example.com`. If these fail, the VPS has lost network or DNS.

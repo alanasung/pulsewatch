@@ -29,6 +29,7 @@ class Metrics:
     latency_buckets: dict[str, list[int]] = field(default_factory=dict)
     latency_sum: dict[str, float] = field(default_factory=dict)
     latency_count: dict[str, int] = field(default_factory=dict)
+    db_errors_total: int = 0  # counter: failed database writes
 
     def observe_latency(self, target: str, latency_ms: float) -> None:
         buckets = self.latency_buckets.setdefault(target, [0] * (len(LATENCY_BUCKETS_MS) + 1))
@@ -46,6 +47,9 @@ class Metrics:
             self.observe_latency(target, latency_ms)
         key = (target, "ok" if ok else "fail")
         self.checks_total[key] = self.checks_total.get(key, 0) + 1
+
+    def record_db_error(self) -> None:
+        self.db_errors_total += 1
 
     def record_alert(self, target: str) -> None:
         self.alerts_total[target] = self.alerts_total.get(target, 0) + 1
@@ -98,4 +102,9 @@ class Metrics:
         for t, v in sorted(self.alerts_total.items()):
             lines.append(f'pulsewatch_alerts_total{{target="{_escape(t)}"}} {v}')
 
+        lines += [
+            "# HELP pulsewatch_db_errors_total Failed database writes.",
+            "# TYPE pulsewatch_db_errors_total counter",
+            f"pulsewatch_db_errors_total {self.db_errors_total}",
+        ]
         return "\n".join(lines) + "\n"

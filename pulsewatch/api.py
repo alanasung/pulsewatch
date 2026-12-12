@@ -39,11 +39,14 @@ async def healthz(request: web.Request) -> web.Response:
 
 async def status(request: web.Request) -> web.Response:
     mon = _monitor(request)
+    # Three queries in total, however many targets there are.
     latest = {row["target"]: row for row in await asyncio.to_thread(mon.store.latest)}
+    summaries = await asyncio.to_thread(mon.store.summaries, 86400)
+    mttrs = await asyncio.to_thread(mon.store.mean_times_to_recovery, 7 * 86400)
     out = []
     for target in mon.config.targets:
-        summary = await asyncio.to_thread(mon.store.summary, target.name, 86400)
         row = latest.get(target.name)
+        summary = summaries.get(target.name)
         out.append(
             {
                 "target": target.name,
@@ -52,11 +55,9 @@ async def status(request: web.Request) -> web.Response:
                 "last_checked": row["ts"] if row else None,
                 "last_latency_ms": row["latency_ms"] if row else None,
                 "last_error": row["error"] if row else None,
-                "uptime_24h_pct": summary.uptime_pct,
-                "avg_latency_24h_ms": summary.avg_latency_ms,
-                "mttr_7d_s": await asyncio.to_thread(
-                    mon.store.mean_time_to_recovery, target.name, 7 * 86400
-                ),
+                "uptime_24h_pct": summary.uptime_pct if summary else None,
+                "avg_latency_24h_ms": summary.avg_latency_ms if summary else None,
+                "mttr_7d_s": mttrs.get(target.name),
             }
         )
     return web.json_response(out)

@@ -14,7 +14,7 @@ def test_save_latest_summary(make_store):
     assert latest["a"]["ok"] == 0 and latest["a"]["error"] == "timeout"
     assert latest["b"]["latency_ms"] == 30.0
 
-    summ = s.summary("a", since_s=3600)
+    summ = s.summaries(since_s=3600)["a"]
     assert summ.checks == 2 and summ.uptime_pct == 50.0 and summ.avg_latency_ms == 10.0
 
 
@@ -29,7 +29,7 @@ def test_prune_removes_only_old_rows(make_store):
 
 def test_empty_summary_has_no_uptime(make_store):
     s = make_store()
-    assert s.summary("nothing", 3600).uptime_pct is None
+    assert s.summaries(3600) == {}
 
 
 def test_incident_lifecycle_and_mttr(make_store):
@@ -43,11 +43,23 @@ def test_incident_lifecycle_and_mttr(make_store):
     assert [r["reason"] for r in rows] == ["status 500", "timeout"]  # newest first
     assert rows[0]["ended_at"] is None and rows[0]["duration_s"] is None
     assert round(rows[1]["duration_s"]) == 300
-    assert s.mean_time_to_recovery("a", since_s=3600) == 300.0  # open one not counted
+    assert s.mean_times_to_recovery(since_s=3600) == {"a": 300.0}  # open one not counted
 
 
 def test_close_incident_without_open_one_is_harmless(make_store):
     s = make_store()
     s.close_incident("nothing", time.time())
     assert s.incidents() == []
-    assert s.mean_time_to_recovery("nothing", 3600) is None
+    assert s.mean_times_to_recovery(3600) == {}
+
+
+def test_summaries_group_by_target(make_store):
+    s = make_store()
+    now = time.time()
+    s.save(ProbeResult("a", now, True, 10.0))
+    s.save(ProbeResult("b", now, False, None, "timeout"))
+    s.save(ProbeResult("b", now - 7200, True, 5.0))  # outside a 1-hour window
+    summ = s.summaries(3600)
+    assert summ["a"].uptime_pct == 100.0
+    assert summ["b"].checks == 1 and summ["b"].uptime_pct == 0.0
+    assert summ["b"].avg_latency_ms is None

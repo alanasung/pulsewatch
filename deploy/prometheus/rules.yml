@@ -31,6 +31,16 @@ groups:
           summary: "{{ $labels.target }} keeps failing checks but recovers"
           runbook: RUNBOOK.md#targetflapping
 
+      # Results/incidents aren't being saved (disk full, locked DB). Alerts
+      # still go out, but history and the status page go stale.
+      - alert: PulsewatchDatabaseErrors
+        expr: increase(pulsewatch_db_errors_total[5m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "pulsewatch can't write to its database"
+          runbook: RUNBOOK.md#pulsewatchdatabaseerrors
+
       # Up, but slow: p95 latency over 2 seconds for 10 minutes.
       - alert: TargetSlow
         expr: histogram_quantile(0.95, sum by (target, le) (rate(pulsewatch_probe_latency_ms_bucket[5m]))) > 2000

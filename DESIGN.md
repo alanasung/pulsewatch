@@ -45,6 +45,9 @@ git push ─> CI (lint, tests, shellcheck, full-stack smoke test)
 | Latency histogram with fixed buckets | Averages hide slow outliers; a histogram lets Prometheus compute p95/p99 across time and across instances. | Percentiles are estimates within a bucket's range. |
 | Webhook retries only for temporary errors | A 5xx, 429 or network error may pass; a 400 won't, so retrying it just delays the log. | Retries can delay that target's next probe by a few seconds. |
 | No HTTP connection limit (`make_session`) | aiohttp's default cap of 100 made healthy-but-slow targets time out under load (see LOADTEST.md). Concurrency is already bounded by the target count. | Very large target lists need a higher file-descriptor limit. |
+| DB writes can fail without stopping alerts | Alerting is the job; history is secondary. | Some rows can be missing after a disk problem. |
+| Strict config validation (unknown keys rejected) | Typos fail at startup instead of silently using defaults. | Adding a config option means updating the allowed-keys list. |
+| Pinned dependencies plus Dependabot | Reproducible builds; updates arrive as tested PRs. | A weekly PR to review. |
 | JSON logs in Docker | Log tools can filter by field instead of regex. | Harder to read by eye; text stays the default locally. |
 | Hand-written Prometheus output | Every line is explainable; no extra dependency. | Must follow the escaping rules manually (tested). |
 | Secrets from environment only | Webhook URLs are credentials and must not land in git. | One more thing to set when deploying. |
@@ -66,7 +69,7 @@ git push ─> CI (lint, tests, shellcheck, full-stack smoke test)
 | DNS fails | Recorded as a failed probe with the error text. |
 | Webhook is down | Retried 3 times with backoff on network errors, 5xx and 429; then logged at ERROR and dropped. Monitoring continues. |
 | Unexpected exception in a probe loop | Logged with a traceback; that target's loop keeps going. |
-| Database locked or disk full | Exception logged by the loop; the next interval tries again. |
+| Database locked or disk full | The write fails inside `Monitor._db`: the error is logged, `pulsewatch_db_errors_total` goes up (alert `PulsewatchDatabaseErrors`), and alerts still go out. History has a gap until the disk is fixed. |
 | Process gets `SIGTERM` | Tasks are cancelled, the HTTP server stops, the DB closes. Exit 0. |
 | Machine reboots | systemd `Restart=on-failure` and Docker `restart: unless-stopped` bring it back. |
 | pulsewatch itself hangs | `/healthz` returns 503; Docker marks the container unhealthy. |
