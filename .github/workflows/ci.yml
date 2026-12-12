@@ -27,6 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck scripts/*.sh
+      - name: Lint workflow files
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
 
   # Bring up the whole stack (pulsewatch, nginx, Prometheus, Grafana) and
   # run the same smoke test the production deploy uses.

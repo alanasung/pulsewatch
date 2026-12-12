@@ -17,7 +17,22 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      # Until a server is set up (repo secrets SSH_HOST, SSH_USER,
+      # SSH_PRIVATE_KEY), skip the deploy instead of failing every run.
+      - name: Check deploy secrets
+        id: secrets
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          if [ -z "$SSH_HOST" ]; then
+            echo "::notice::No SSH_HOST secret yet, skipping deploy"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Configure SSH
+        if: steps.secrets.outputs.ready == 'true'
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -36,4 +51,9 @@ jobs:
           END
 
       - name: Redeploy
-        run: ssh vps 'cd ~/pulsewatch && git fetch origin main && git checkout origin/main -- scripts && scripts/redeploy.sh'
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          # Deploy exactly the commit CI tested, not whatever main is now:
+          # another push may have landed while CI was running.
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: ssh vps "cd ~/pulsewatch && git fetch origin main && git checkout $SHA -- scripts && scripts/redeploy.sh $SHA"
