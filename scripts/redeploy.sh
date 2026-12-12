@@ -2,6 +2,7 @@
 # Pull the latest code on the VPS, rebuild, and verify. If the smoke test
 # fails, roll back to the commit that was running before.
 # Run on the server (GitHub Actions calls it over SSH).
+# Usage: scripts/redeploy.sh [commit]   (default: latest origin/main)
 
 set -euo pipefail
 
@@ -14,9 +15,11 @@ source .env  # for DOMAIN
 COMPOSE="${COMPOSE:-docker compose -f docker-compose.prod.yml}"
 SMOKE_URL="${SMOKE_URL:-https://${DOMAIN}}"
 
+TARGET="${1:-origin/main}"
+
 previous=$(git rev-parse HEAD)
 git fetch origin main
-git reset --hard origin/main
+git reset --hard "$TARGET"
 current=$(git rev-parse HEAD)
 echo "deploying ${previous:0:7} -> ${current:0:7}"
 
