@@ -1,12 +1,23 @@
 # Weekly PRs to update pinned versions; CI tests each one before you merge.
+# Each ecosystem's updates are grouped into one PR so a solo project isn't
+# buried in eight PRs a week.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /
     schedule: {interval: weekly}
+    groups:
+      python-deps: {patterns: ["*"]}
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
   - package-ecosystem: docker
     directory: /
     schedule: {interval: weekly}
+    ignore:
+      # Moving to a new Python version is a deliberate decision (CI tests
+      # 3.11-3.13), so only take patch releases automatically.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
