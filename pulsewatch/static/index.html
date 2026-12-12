@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pulsewatch status</title>
+  <style>
+    :root { --up: #1f9d55; --down: #d64545; --unknown: #8a8f98; --fg: #1d2330; --muted: #6b7280; }
+    body { font-family: system-ui, -apple-system, sans-serif; color: var(--fg); max-width: 860px; margin: 40px auto; padding: 0 16px; }
+    h1 { font-size: 1.5rem; margin-bottom: 4px; }
+    #summary { color: var(--muted); margin-bottom: 24px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e5e7eb; }
+    th { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); }
+    .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 0.85rem; }
+    .up { background: var(--up); } .down { background: var(--down); } .unknown { background: var(--unknown); }
+    .err { color: var(--down); font-size: 0.85rem; }
+    .num { font-variant-numeric: tabular-nums; }
+    h2 { font-size: 1.1rem; margin-top: 36px; }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <h1>pulsewatch</h1>
+  <div id="summary">Loading…</div>
+  <table>
+    <thead>
+      <tr><th>Target</th><th>State</th><th>Uptime 24h</th><th>Latency</th><th>Last checked</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <h2>Recent incidents</h2>
+  <table>
+    <thead>
+      <tr><th>Target</th><th>Started</th><th>Duration</th><th>Reason</th></tr>
+    </thead>
+    <tbody id="incidents"></tbody>
+  </table>
+
+  <script>
+    // Plain JS, no framework: fetch /status every 10 s and redraw the table.
+    // textContent (never innerHTML) for values from the API, so a target name
+    // can't inject HTML into the page.
+    function cell(text, className) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (className) td.className = className;
+      return td;
+    }
+
+    function ago(ts) {
+      if (!ts) return "never";
+      const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+      return s < 60 ? `${s}s ago` : `${Math.round(s / 60)}m ago`;
+    }
+
+    function duration(seconds) {
+      if (seconds == null) return "ongoing";
+      if (seconds < 60) return `${Math.round(seconds)}s`;
+      if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
+      return `${(seconds / 3600).toFixed(1)}h`;
+    }
+
+    async function refreshIncidents() {
+      const resp = await fetch("incidents?limit=10");
+      const incidents = await resp.json();
+      const body = document.getElementById("incidents");
+      body.replaceChildren();
+      if (incidents.length === 0) {
+        const tr = document.createElement("tr");
+        const td = cell("No incidents recorded", "muted");
+        td.colSpan = 4;
+        tr.appendChild(td);
+        body.appendChild(tr);
+        return;
+      }
+      for (const inc of incidents) {
+        const tr = document.createElement("tr");
+        tr.appendChild(cell(inc.target));
+        tr.appendChild(cell(new Date(inc.started_at * 1000).toLocaleString()));
+        tr.appendChild(cell(duration(inc.duration_s), inc.ended_at == null ? "err" : "num"));
+        tr.appendChild(cell(inc.reason || "–", "muted"));
+        body.appendChild(tr);
+      }
+    }
+
+    async function refresh() {
+      try {
+        const resp = await fetch("status");
+        const targets = await resp.json();
+        const rows = document.getElementById("rows");
+        rows.replaceChildren();
+
+        for (const t of targets) {
+          const tr = document.createElement("tr");
+          tr.appendChild(cell(t.target));
+
+          const stateTd = document.createElement("td");
+          const pill = document.createElement("span");
+          pill.className = `pill ${t.state}`;
+          pill.textContent = t.state;
+          stateTd.appendChild(pill);
+          if (t.state === "down" && t.last_error) {
+            const err = document.createElement("div");
+            err.className = "err";
+            err.textContent = t.last_error;
+            stateTd.appendChild(err);
+          }
+          tr.appendChild(stateTd);
+
+          tr.appendChild(cell(t.uptime_24h_pct == null ? "–" : `${t.uptime_24h_pct}%`, "num"));
+          tr.appendChild(cell(t.last_latency_ms == null ? "–" : `${Math.round(t.last_latency_ms)} ms`, "num"));
+          tr.appendChild(cell(ago(t.last_checked)));
+          rows.appendChild(tr);
+        }
+
+        const down = targets.filter(t => t.state === "down").length;
+        document.getElementById("summary").textContent =
+          down === 0 ? `All ${targets.length} targets up` : `${down} of ${targets.length} targets down`;
+        await refreshIncidents();
+      } catch (e) {
+        document.getElementById("summary").textContent = "Can't reach the pulsewatch API";
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 10000);
+  </script>
+</body>
+</html>

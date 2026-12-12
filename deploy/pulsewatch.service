@@ -1,0 +1,32 @@
+# systemd unit for running pulsewatch directly on a Linux VM.
+# Install:  sudo cp deploy/pulsewatch.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now pulsewatch
+# Logs:     journalctl -u pulsewatch -f
+
+[Unit]
+Description=pulsewatch uptime monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pulsewatch
+Group=pulsewatch
+WorkingDirectory=/opt/pulsewatch
+EnvironmentFile=-/etc/pulsewatch/env
+ExecStart=/opt/pulsewatch/.venv/bin/pulsewatch --config /etc/pulsewatch/config.toml
+Restart=on-failure
+RestartSec=5
+# One file descriptor per open connection; the default 1024 is too low
+# for very large target lists (see LOADTEST.md).
+LimitNOFILE=65536
+
+# Hardening: read-only filesystem except its own state directory.
+StateDirectory=pulsewatch
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+# Copy to config.toml and edit. The webhook URL is a secret, so it is read
+# from the PULSEWATCH_WEBHOOK_URL environment variable, not from this file.
+
+[settings]
+db_path = "pulsewatch.db"
+listen_host = "127.0.0.1"   # use 0.0.0.0 inside Docker
+listen_port = 8080
+failure_threshold = 3        # failed probes in a row before a DOWN alert
+retention_days = 7
+
+[[targets]]
+name = "example-site"
+kind = "http"
+url = "https://example.com"
+interval_s = 30
+timeout_s = 5
+expect_status = 200
+
+[[targets]]
+name = "github-api"
+kind = "http"
+url = "https://api.github.com"
+interval_s = 60
+
+[[targets]]
+name = "cloudflare-dns"
+kind = "tcp"
+host = "1.1.1.1"
+port = 53
+interval_s = 30
+timeout_s = 3
