@@ -1,4 +1,4 @@
-FROM python:3.12.8-slim
+FROM python:3.15.2-slim
 
 # Run as a non-root user: if the process is ever compromised, it can't
 # touch the rest of the container.
