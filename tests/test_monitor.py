@@ -134,3 +134,47 @@ def test_session_has_no_connection_limit():
             return session.connector.limit
 
     assert asyncio.run(main()) == 0
+
+
+def test_alerts_still_fire_when_database_writes_fail(make_store, monkeypatch):
+    port = _free_port()
+    sent = []
+
+    async def main():
+        cfg = parse_config(
+            {
+                "settings": {"failure_threshold": 1},
+                "targets": [
+                    {
+                        "name": "db",
+                        "kind": "tcp",
+                        "host": "127.0.0.1",
+                        "port": port,
+                        "retries": 0,
+                        "timeout_s": 1,
+                        "interval_s": 5,
+                    }
+                ],
+            }
+        )
+        store = make_store()
+
+        def broken_save(*args):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(store, "save", broken_save)
+        monkeypatch.setattr(store, "open_incident", broken_save)
+        async with aiohttp.ClientSession() as session:
+            mon = Monitor(cfg, store, session)
+
+            async def fake_send(event):
+                sent.append(event)
+                return True
+
+            monkeypatch.setattr(mon.notifier, "send", fake_send)
+            await mon.run_once(cfg.targets[0])
+            return mon.metrics.render()
+
+    text = asyncio.run(main())
+    assert len(sent) == 1 and sent[0].target == "db"  # alert went out anyway
+    assert "pulsewatch_db_errors_total 2" in text  # save + open_incident both failed

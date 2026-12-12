@@ -1,13 +1,17 @@
-FROM python:3.12-slim
+FROM python:3.12.8-slim
 
 # Run as a non-root user: if the process is ever compromised, it can't
 # touch the rest of the container.
 RUN useradd --create-home --uid 10001 pulsewatch
 WORKDIR /app
 
+# Dependencies first, from the lock file: this layer is cached until the
+# lock changes, so code-only changes rebuild in seconds.
+COPY requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock
 COPY pyproject.toml ./
 COPY pulsewatch ./pulsewatch
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir --no-deps .
 
 RUN mkdir /data && chown pulsewatch /data
 USER pulsewatch

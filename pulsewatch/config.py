@@ -48,6 +48,28 @@ class Config:
     targets: list[Target] = field(default_factory=list)
 
 
+TARGET_KEYS = {
+    "name",
+    "kind",
+    "interval_s",
+    "timeout_s",
+    "retries",
+    "url",
+    "expect_status",
+    "host",
+    "port",
+}
+SETTINGS_KEYS = {"db_path", "listen_host", "listen_port", "failure_threshold", "retention_days"}
+
+
+def _check_keys(section: str, raw: dict[str, Any], allowed: set[str]) -> None:
+    # A typo like "interval = 10" would otherwise be silently ignored and the
+    # default used instead, which is a very confusing bug to chase.
+    unknown = set(raw) - allowed
+    if unknown:
+        raise ConfigError(f"{section}: unknown key(s) {sorted(unknown)}")
+
+
 def _build_target(raw: dict[str, Any]) -> Target:
     name = raw.get("name")
     kind = raw.get("kind")
@@ -55,6 +77,7 @@ def _build_target(raw: dict[str, Any]) -> Target:
         raise ConfigError("every target needs a 'name'")
     if kind not in ("http", "tcp"):
         raise ConfigError(f"target {name!r}: kind must be 'http' or 'tcp', got {kind!r}")
+    _check_keys(f"target {name!r}", raw, TARGET_KEYS)
 
     target = Target(
         name=name,
@@ -68,10 +91,14 @@ def _build_target(raw: dict[str, Any]) -> Target:
         port=raw.get("port"),
     )
 
-    if kind == "http" and not target.url:
-        raise ConfigError(f"target {name!r}: http targets need a 'url'")
+    if kind == "http" and not str(target.url or "").startswith(("http://", "https://")):
+        raise ConfigError(f"target {name!r}: http targets need a 'url' starting with http(s)://")
     if kind == "tcp" and (not target.host or not target.port):
         raise ConfigError(f"target {name!r}: tcp targets need 'host' and 'port'")
+    if kind == "tcp" and not (isinstance(target.port, int) and 1 <= target.port <= 65535):
+        raise ConfigError(f"target {name!r}: port must be a whole number from 1 to 65535")
+    if target.timeout_s <= 0:
+        raise ConfigError(f"target {name!r}: timeout_s must be positive")
     if target.timeout_s >= target.interval_s:
         # Otherwise a slow target could have two probes in flight at once.
         raise ConfigError(f"target {name!r}: timeout_s must be smaller than interval_s")
@@ -81,7 +108,22 @@ def _build_target(raw: dict[str, Any]) -> Target:
 
 
 def parse_config(data: dict[str, Any]) -> Config:
+    try:
+        return _parse(data)
+    except (TypeError, ValueError) as exc:
+        # e.g. interval_s = "ten": report it as a config error (exit code 2),
+        # not as a crash with a traceback.
+        if isinstance(exc, ConfigError):
+            raise
+        raise ConfigError(f"invalid value: {exc}") from exc
+
+
+def _parse(data: dict[str, Any]) -> Config:
+    unknown_sections = set(data) - {"settings", "targets"}
+    if unknown_sections:
+        raise ConfigError(f"unknown section(s) {sorted(unknown_sections)}")
     raw_settings = data.get("settings", {})
+    _check_keys("[settings]", raw_settings, SETTINGS_KEYS)
     settings = Settings(
         db_path=raw_settings.get("db_path", Settings.db_path),
         listen_host=raw_settings.get("listen_host", Settings.listen_host),
@@ -93,6 +135,8 @@ def parse_config(data: dict[str, Any]) -> Config:
     )
     if settings.failure_threshold < 1:
         raise ConfigError("failure_threshold must be at least 1")
+    if settings.retention_days < 1:
+        raise ConfigError("retention_days must be at least 1")
 
     targets = [_build_target(t) for t in data.get("targets", [])]
     if not targets:

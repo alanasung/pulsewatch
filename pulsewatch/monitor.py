@@ -11,6 +11,7 @@ import asyncio
 import logging
 import random
 import time
+from collections.abc import Callable
 
 import aiohttp
 
@@ -49,23 +50,32 @@ class Monitor:
         self.last_tick = time.time()  # updated after every probe; read by /healthz
         self._tasks: list[asyncio.Task[None]] = []
 
+    async def _db(self, fn: Callable[..., object], *args: object) -> None:
+        """Run a blocking store write off the event loop, and never let it fail the caller.
+
+        A full disk or a locked database must not stop alerts from going
+        out: losing a history row is far less bad than missing an outage.
+        """
+        try:
+            await asyncio.to_thread(fn, *args)
+        except Exception:
+            self.metrics.record_db_error()
+            log.exception("database write failed (%s)", getattr(fn, "__name__", fn))
+
     async def run_once(self, target: Target) -> None:
         result = await probe(target, self.session)
         self.last_tick = time.time()
 
-        # sqlite3 blocks, so run it off the event loop.
-        await asyncio.to_thread(self.store.save, result)
+        await self._db(self.store.save, result)
         self.metrics.record(result.target, result.ok, result.latency_ms)
 
         event = self.tracker.observe(result)
         if event is not None:
             self.metrics.record_alert(event.target)
             if event.new_state == State.DOWN:
-                await asyncio.to_thread(
-                    self.store.open_incident, event.target, event.since, result.error
-                )
+                await self._db(self.store.open_incident, event.target, event.since, result.error)
             else:
-                await asyncio.to_thread(self.store.close_incident, event.target, event.at)
+                await self._db(self.store.close_incident, event.target, event.at)
             await self.notifier.send(event)
 
         level = logging.DEBUG if result.ok else logging.INFO

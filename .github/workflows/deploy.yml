@@ -56,4 +56,7 @@ jobs:
           # Deploy exactly the commit CI tested, not whatever main is now:
           # another push may have landed while CI was running.
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        run: ssh vps "cd ~/pulsewatch && git fetch origin main && git checkout $SHA -- scripts && scripts/redeploy.sh $SHA"
+        # $SHA is expanded here on the runner on purpose, so the server gets the exact commit.
+        run: |
+          # shellcheck disable=SC2029
+          ssh vps "cd ~/pulsewatch && git fetch origin main && git checkout $SHA -- scripts && scripts/redeploy.sh $SHA"

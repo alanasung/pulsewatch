@@ -10,3 +10,5 @@ config.toml
 .env
 .mypy_cache/
 .coverage
+build/
+.coverage

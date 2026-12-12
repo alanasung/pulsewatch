@@ -17,6 +17,9 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - `timeout_s < interval_s` is enforced so two probes for the same target never overlap.
 - The webhook URL comes from the env var `PULSEWATCH_WEBHOOK_URL`, never the file, because a webhook URL is a credential and config files end up in git.
 - Duplicate names are rejected because the name is the key in the database, metrics and alert state.
+- **Unknown keys are rejected** (`_check_keys`). Without that, a typo like `interval = 10` is silently ignored and the 30 s default is used, which is a confusing bug to chase.
+- Also checked: `timeout_s > 0`, URL starts with `http://` or `https://`, TCP port 1 to 65535, `retention_days >= 1`.
+- `parse_config` wraps `_parse` and turns `ValueError`/`TypeError` (e.g. `interval_s = "ten"`) into `ConfigError`, so a bad value exits with code 2 and a clear message instead of a traceback.
 
 **Likely questions**
 - *Why validate at startup?* Fail fast. A typo should stop deployment with a clear error (exit code 2), not crash a probe loop hours later.
@@ -48,11 +51,11 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - `check_same_thread=False` plus a `threading.Lock`: `asyncio.to_thread` may run calls on different threads, so access is serialized by the lock.
 - `with self._lock, self._conn:` takes the lock, and the connection context manager commits the transaction (or rolls back on error).
 - `latest()` uses a subquery: find `MAX(ts)` per target, then join back to get the full row.
-- `summary()` uses `SUM(ok)` because `ok` is stored as 0/1, so the sum counts the successes. `COALESCE` turns NULL into 0 when there are no rows.
+- `summaries()` returns every target's 24 h stats in **one** `GROUP BY target` query. `SUM(ok)` counts successes because `ok` is stored as 0/1. It used to be one query per target; with 1,000 targets that made `/status` take ~330 ms, and the grouped version takes ~150 ms.
 - `prune()` deletes rows older than the retention window so the file doesn't grow forever.
 - Every query uses `?` placeholders, never string formatting, which prevents SQL injection.
 - **`incidents` table:** one row per outage. `open_incident` inserts with `ended_at` NULL; `close_incident` updates the open row for that target. `ended_at - started_at AS duration_s` is computed in SQL, and is NULL for open incidents because any arithmetic with NULL gives NULL.
-- `mean_time_to_recovery` = average duration of *closed* incidents in the window. MTTR is one of the standard reliability numbers (with MTBF, mean time between failures).
+- `mean_times_to_recovery` = average duration of *closed* incidents per target, also one grouped query. MTTR is one of the standard reliability numbers (with MTBF, mean time between failures).
 
 **Likely questions**
 - *Why SQLite, not Postgres?* Zero setup and one file. One writer is fine at this scale. I'd switch if several monitor instances had to share data.
@@ -76,6 +79,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - *What if pulsewatch restarts during an outage?* State is in memory, so it starts as UNKNOWN and alerts again. Known limitation; the fix is persisting state in SQLite.
 - *What's alert fatigue?* When people get so many alerts they start ignoring them. Transition-only alerts and the threshold are both there to prevent it.
 - *Why not retry a 400?* The same request will get the same 400. Retrying only wastes time. 429 is the exception: it means "slow down", so waiting and retrying is the right move.
+- *What if the disk fills up?* Writes fail, `_db()` logs them and bumps a counter, and alerts keep going out. Prometheus fires `PulsewatchDatabaseErrors`, and the runbook says to check `df -h`.
 - *Why does the incident start at the first failure, not when the alert fired?* Because that's when users started being affected. Using the alert time would make every outage look `threshold × interval` shorter than it was.
 
 ## 5. `metrics.py`: Prometheus output
@@ -99,7 +103,8 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 
 **One sentence:** starts one asyncio task per target that loops forever probing, saving, alerting and sleeping.
 
-- `run_once`: probe → update `last_tick` → save (via `to_thread`) → record metrics → `tracker.observe` → if there's an event, open or close an incident, then send the alert.
+- `run_once`: probe → update `last_tick` → save → record metrics → `tracker.observe` → if there's an event, open or close an incident, then send the alert.
+- Every database write goes through `_db()`, which runs it in a thread and **catches any failure**, logs it, and counts it in `pulsewatch_db_errors_total`. A full disk must not stop alerts: losing a history row is much less bad than missing an outage. Tested by making `save` raise and checking the alert still goes out.
 - `_loop`: first sleeps a random 0 to 5 s (**jitter**) so targets don't all fire together. Then it loops: it measures how long the probe took and sleeps `interval - elapsed` so the cadence stays steady.
 - `time.monotonic()` is used for durations because it never goes backwards.
 - The `try/except` with `log.exception` around `run_once` means a bug while handling one result logs a traceback but doesn't kill that target's loop.
@@ -139,7 +144,8 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 
 ## 9. Deployment files
 
-- **Dockerfile:** slim base image; non-root user (uid 10001); `/data` created and owned by that user before switching to it; `HEALTHCHECK` calls `/healthz` with only the standard library, since `curl` isn't in slim images.
+- **requirements.lock** pins exact versions of every runtime dependency, so a build next month installs exactly what was tested. Dependabot (`.github/dependabot.yml`) opens weekly PRs to update them, and CI tests each one.
+- **Dockerfile:** slim base image pinned to a patch version; dependencies installed from the lock file in their own layer (cached until the lock changes, so code-only rebuilds are fast); non-root user (uid 10001); `/data` created and owned by that user before switching to it; `HEALTHCHECK` calls `/healthz` with only the standard library, since `curl` isn't in slim images.
 - **docker-compose.yml:** `restart: unless-stopped`, config mounted read-only, data in a named volume so it survives rebuilds.
 - **deploy/pulsewatch.service:** `Restart=on-failure`, `EnvironmentFile` for the webhook secret, and hardening: `ProtectSystem=strict` (filesystem read-only), `StateDirectory` (gives it one writable dir), `NoNewPrivileges`, `PrivateTmp`.
 - **CI:** lint, format check and tests on Python 3.11 to 3.13, then a Docker build.
