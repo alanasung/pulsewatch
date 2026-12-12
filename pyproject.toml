@@ -1,0 +1,40 @@
+[project]
+name = "pulsewatch"
+version = "0.1.0"
+description = "A small self-hosted uptime monitor with alerting and Prometheus metrics"
+requires-python = ">=3.11"
+dependencies = ["aiohttp>=3.9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10"]
+
+[project.scripts]
+pulsewatch = "pulsewatch.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["pulsewatch"]
+
+[tool.setuptools.package-data]
+pulsewatch = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.coverage.run]
+# __main__.py runs in a subprocess in tests/test_main.py, which coverage
+# doesn't measure by default; it is tested, just not counted.
+omit = ["pulsewatch/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true

@@ -1,0 +1,110 @@
+"""HTTP API: status, history, health and Prometheus metrics."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from pathlib import Path
+
+from aiohttp import web
+
+from .monitor import Monitor
+
+MONITOR_KEY = web.AppKey("monitor", Monitor)
+INDEX_HTML = Path(__file__).parent / "static" / "index.html"
+
+
+def _monitor(request: web.Request) -> Monitor:
+    return request.app[MONITOR_KEY]
+
+
+async def index(request: web.Request) -> web.FileResponse:
+    """The human-facing status page. It is static HTML that calls /status."""
+    return web.FileResponse(INDEX_HTML)
+
+
+async def healthz(request: web.Request) -> web.Response:
+    """Is pulsewatch itself healthy? Unhealthy if no probe finished recently.
+
+    This answers "who monitors the monitor?": point an outside checker
+    (or Docker's HEALTHCHECK) at this endpoint.
+    """
+    mon = _monitor(request)
+    shortest = min(t.interval_s for t in mon.config.targets)
+    stale_after = shortest * 3 + 30
+    age = time.time() - mon.last_tick
+    body = {"ok": age < stale_after, "seconds_since_last_probe": round(age, 1)}
+    return web.json_response(body, status=200 if body["ok"] else 503)
+
+
+async def status(request: web.Request) -> web.Response:
+    mon = _monitor(request)
+    latest = {row["target"]: row for row in await asyncio.to_thread(mon.store.latest)}
+    out = []
+    for target in mon.config.targets:
+        summary = await asyncio.to_thread(mon.store.summary, target.name, 86400)
+        row = latest.get(target.name)
+        out.append(
+            {
+                "target": target.name,
+                "kind": target.kind,
+                "state": mon.tracker.state.get(target.name, "unknown"),
+                "last_checked": row["ts"] if row else None,
+                "last_latency_ms": row["latency_ms"] if row else None,
+                "last_error": row["error"] if row else None,
+                "uptime_24h_pct": summary.uptime_pct,
+                "avg_latency_24h_ms": summary.avg_latency_ms,
+                "mttr_7d_s": await asyncio.to_thread(
+                    mon.store.mean_time_to_recovery, target.name, 7 * 86400
+                ),
+            }
+        )
+    return web.json_response(out)
+
+
+async def history(request: web.Request) -> web.Response:
+    mon = _monitor(request)
+    name = request.match_info["name"]
+    if name not in {t.name for t in mon.config.targets}:
+        raise web.HTTPNotFound(text=f"unknown target {name!r}")
+    try:
+        hours = float(request.query.get("hours", "24"))
+    except ValueError:
+        raise web.HTTPBadRequest(text="hours must be a number") from None
+    if not 0 < hours <= 24 * 30:
+        raise web.HTTPBadRequest(text="hours must be between 0 and 720")
+    rows = await asyncio.to_thread(mon.store.history, name, hours * 3600)
+    return web.json_response(rows)
+
+
+async def incidents(request: web.Request) -> web.Response:
+    """Outages, newest first. Open ones have ended_at and duration_s set to null."""
+    try:
+        limit = int(request.query.get("limit", "50"))
+    except ValueError:
+        raise web.HTTPBadRequest(text="limit must be an integer") from None
+    if not 1 <= limit <= 500:
+        raise web.HTTPBadRequest(text="limit must be between 1 and 500")
+    rows = await asyncio.to_thread(_monitor(request).store.incidents, limit)
+    return web.json_response(rows)
+
+
+async def metrics(request: web.Request) -> web.Response:
+    text = _monitor(request).metrics.render()
+    return web.Response(text=text, content_type="text/plain", charset="utf-8")
+
+
+def create_app(monitor: Monitor) -> web.Application:
+    app = web.Application()
+    app[MONITOR_KEY] = monitor
+    app.add_routes(
+        [
+            web.get("/", index),
+            web.get("/healthz", healthz),
+            web.get("/status", status),
+            web.get("/targets/{name}/history", history),
+            web.get("/incidents", incidents),
+            web.get("/metrics", metrics),
+        ]
+    )
+    return app

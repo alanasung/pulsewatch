@@ -1,0 +1,42 @@
+groups:
+  - name: pulsewatch
+    rules:
+      # A monitored target has been failing for 2 minutes.
+      - alert: TargetDown
+        expr: pulsewatch_up == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.target }} is down"
+          runbook: RUNBOOK.md#targetdown
+
+      # Who monitors the monitor: Prometheus can't scrape pulsewatch at all.
+      - alert: PulsewatchUnreachable
+        expr: up{job="pulsewatch"} == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Prometheus can't reach pulsewatch"
+          runbook: RUNBOOK.md#pulsewatchunreachable
+
+      # Many failed checks without a full outage: a flaky target.
+      - alert: TargetFlapping
+        expr: sum by (target) (increase(pulsewatch_checks_total{result="fail"}[15m])) > 5 and on (target) pulsewatch_up == 1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.target }} keeps failing checks but recovers"
+          runbook: RUNBOOK.md#targetflapping
+
+      # Up, but slow: p95 latency over 2 seconds for 10 minutes.
+      - alert: TargetSlow
+        expr: histogram_quantile(0.95, sum by (target, le) (rate(pulsewatch_probe_latency_ms_bucket[5m]))) > 2000
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.target }} p95 latency is {{ $value | humanize }} ms"
+          runbook: RUNBOOK.md#targetslow

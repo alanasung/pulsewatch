@@ -1,0 +1,61 @@
+# Production stack for a VPS: same as docker-compose.yml, but nginx is the
+# nginx-certbot image so the site gets HTTPS from Let's Encrypt automatically.
+# Needs a .env file (see .env.example) and your domain in
+# deploy/nginx/prod/pulsewatch.conf.
+
+services:
+  pulsewatch:
+    build: .
+    restart: unless-stopped
+    environment:
+      - PULSEWATCH_WEBHOOK_URL=${PULSEWATCH_WEBHOOK_URL:-}
+    volumes:
+      - ./config.docker.toml:/config/config.toml:ro
+      - pulsewatch-data:/data
+
+  nginx:
+    image: jonasal/nginx-certbot:5
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - CERTBOT_EMAIL=${CERTBOT_EMAIL:?set CERTBOT_EMAIL in .env}
+    volumes:
+      - ./deploy/nginx/prod:/etc/nginx/user_conf.d:ro
+      - letsencrypt:/etc/letsencrypt
+    depends_on:
+      pulsewatch:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s/grafana/
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/pulsewatch.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  pulsewatch-data:
+  prometheus-data:
+  grafana-data:
+  letsencrypt:
