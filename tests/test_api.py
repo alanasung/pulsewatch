@@ -28,10 +28,15 @@ def test_endpoints(make_store):
             async with TestClient(TestServer(create_app(mon))) as client:
                 page = await client.get("/")
                 assert page.status == 200 and "pulsewatch" in await page.text()
+                assert page.headers["Content-Security-Policy"].startswith("default-src 'self'")
+                assert page.headers["X-Content-Type-Options"] == "nosniff"
+                js = await client.get("/static/app.js")
+                assert js.status == 200 and "textContent" in await js.text()
                 health = await client.get("/healthz")
                 status = await (await client.get("/status")).json()
                 hist = await client.get("/targets/web/history?hours=1")
                 missing = await client.get("/targets/nope/history")
+                assert "Content-Security-Policy" in missing.headers  # errors get headers too
                 bad = await client.get("/targets/web/history?hours=abc")
                 metrics = await (await client.get("/metrics")).text()
                 store.open_incident("web", 1e10 - 60, "timeout")

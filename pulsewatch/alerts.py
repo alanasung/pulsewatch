@@ -117,7 +117,9 @@ class WebhookNotifier:
                 log.error("webhook returned %s", resp.status)
                 return False, resp.status >= 500 or resp.status == 429
         except Exception as exc:  # a broken webhook must not stop monitoring
-            log.error("webhook failed: %s", exc)
+            # Only the exception type: some aiohttp errors include the full URL,
+            # and a Slack/Discord webhook URL is a secret (anyone with it can post).
+            log.error("webhook failed: %s", type(exc).__name__)
             return False, True
 
     async def send(self, event: AlertEvent) -> bool:
