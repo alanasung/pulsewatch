@@ -6,7 +6,7 @@ The mentor will pick functions at random and ask you to explain them, and will a
 
 | Week of | Do | Done when |
 | --- | --- | --- |
-| Dec 14 | Create a public GitHub repo, push this code in one commit (message: "Initial version, generated with Claude"). Run it locally. Read `config.py` and `probes.py` with WALKTHROUGH.md sections 1 and 2. | It runs on your laptop and you can explain a probe out loud without notes |
+| Dec 14 | The repo is already at github.com/alanasung/pulsewatch with CI green. Clone it, run it locally, run the tests. Read `config.py` and `probes.py` with WALKTHROUGH.md sections 1 and 2. Start working through the "Review log" below, one row a day. | It runs on your laptop and you can explain a probe out loud without notes |
 | Dec 21 | Read `store.py`, `alerts.py`, `metrics.py`. Open `pulsewatch.db` with `sqlite3` and run the queries by hand. Break things on purpose: set a target to a closed port and watch the alert fire once. | You can draw the alert state machine from memory |
 | Dec 28 | Read `monitor.py`, `api.py`, `__main__.py`. Learn the asyncio basics they use: tasks, `await`, `wait_for`, `to_thread`, cancellation. | You can explain what happens, step by step, from `SIGTERM` to exit |
 | Jan 4 | **Your feature #1:** survive restarts. At startup, read open incidents from the `incidents` table and start those targets as DOWN, so a restart mid-outage doesn't re-alert or open a duplicate incident (limitation 1 in DESIGN.md). Write it yourself, with a test that restarts a `Monitor` mid-outage. | PR merged into your repo, tests green |
@@ -17,6 +17,21 @@ The mentor will pick functions at random and ask you to explain them, and will a
 | Feb 1 | Submit the application when the summer form opens. | Submitted |
 
 Doing the two features yourself matters: it gives you code you wrote and real stories for "what was hard" and "what would you build next".
+
+## Review log: what changed and what to learn from it
+
+pulsewatch gets a code review every morning, and each fix is added here. These are the kind of "what would you improve?" answers interviewers love, so for each row: read the commit (`git show <commit>`), then explain the problem and the fix out loud in two sentences. The drill has a card for most of them.
+
+| Date | Commit | Problem | Fix | Concept to learn |
+| --- | --- | --- | --- | --- |
+| Dec 12 | 481b510 | `/status` ran 2 queries per target: 330 ms at 1,000 targets | One `GROUP BY` query each for summaries and MTTR: 150 ms | The N+1 query problem |
+| Dec 12 | 481b510 | A full disk made the save fail, and the alert never went out | `Monitor._db` catches write errors, counts them, and alerting carries on | Graceful degradation: protect the most important job first |
+| Dec 12 | 481b510 | A typo like `interval = 30` was silently ignored | Unknown keys, bad URLs and ports, and timeout >= interval fail at startup (exit code 2) | Fail fast on bad config |
+| Dec 12 | 481b510 | Dependency versions could change between builds | `requirements.lock` with exact pins, plus grouped Dependabot PRs | Reproducible builds; lock files vs version ranges |
+| Dec 12 | 481b510 | CI shell lint failed on the deploy step | Marked the intended client-side `$SHA` expansion | How `ssh host "cmd $VAR"` expands variables locally |
+| Dec 12 | 29c2100 | One DB error ended the cleanup task forever, with no log until shutdown | `_prune_loop` catches errors and retries next hour | Exceptions in background asyncio tasks are silent until awaited |
+| Dec 13 | fd404a7 | A failed webhook could write the secret webhook URL to the logs | Log only the exception type, with a test that the URL never appears | Secrets must never reach logs |
+| Dec 13 | fd404a7 | The status page relied on one XSS defense | Strict `Content-Security-Policy` on every response; JS and CSS moved to files | Defense in depth; what CSP blocks |
 
 ## How this lines up with the fellowship
 
