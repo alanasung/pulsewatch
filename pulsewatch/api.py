@@ -11,7 +11,17 @@ from aiohttp import web
 from .monitor import Monitor
 
 MONITOR_KEY = web.AppKey("monitor", Monitor)
-INDEX_HTML = Path(__file__).parent / "static" / "index.html"
+STATIC_DIR = Path(__file__).parent / "static"
+INDEX_HTML = STATIC_DIR / "index.html"
+
+# Sent with every response. The CSP only allows scripts, styles and fetches
+# from this same origin, so even if an attacker got HTML into the page, an
+# inline <script> or a script from another site would not run.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 
 
 def _monitor(request: web.Request) -> Monitor:
@@ -95,9 +105,15 @@ async def metrics(request: web.Request) -> web.Response:
     return web.Response(text=text, content_type="text/plain", charset="utf-8")
 
 
+async def _add_security_headers(request: web.Request, response: web.StreamResponse) -> None:
+    # A signal, not a middleware, so it also covers file responses and errors.
+    response.headers.update(SECURITY_HEADERS)
+
+
 def create_app(monitor: Monitor) -> web.Application:
     app = web.Application()
     app[MONITOR_KEY] = monitor
+    app.on_response_prepare.append(_add_security_headers)
     app.add_routes(
         [
             web.get("/", index),
@@ -106,6 +122,7 @@ def create_app(monitor: Monitor) -> web.Application:
             web.get("/targets/{name}/history", history),
             web.get("/incidents", incidents),
             web.get("/metrics", metrics),
+            web.static("/static", STATIC_DIR),
         ]
     )
     return app

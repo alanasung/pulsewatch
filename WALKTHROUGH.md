@@ -73,6 +73,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - `first_failure_ts.setdefault(name, result.ts)` stores the time of the *first* failure in a streak (`setdefault` only sets it if it's missing). Every `AlertEvent` carries `since` (outage start) and `at` (this probe), which is how incidents get accurate start times even though the alert fires a few probes later.
 - `WebhookNotifier.send` always logs the alert first, then POSTs `{"content": ..., "text": ...}`. Discord reads `content`, Slack reads `text`.
 - `_post_once` returns two booleans: delivered, and worth retrying. Network errors, 5xx and 429 are worth retrying; other 4xx mean the request itself is wrong, so it stops. Backoff is 1 s, then 2 s. After the last attempt it logs `giving up` and returns; a broken webhook never stops monitoring.
+- On an exception it logs only the exception *type*. Some aiohttp errors include the full URL in their message, and a Slack/Discord webhook URL is a secret: anyone who has it can post to your channel. Logs get shipped and shared, so secrets must never reach them (`test_failure_log_does_not_leak_the_secret_webhook_url`).
 
 **Likely questions**
 - *Why separate the tracker from the notifier?* The decision logic has no network or clock, so every transition is tested with plain function calls, no mocks.
@@ -150,12 +151,13 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - **deploy/pulsewatch.service:** `Restart=on-failure`, `EnvironmentFile` for the webhook secret, and hardening: `ProtectSystem=strict` (filesystem read-only), `StateDirectory` (gives it one writable dir), `NoNewPrivileges`, `PrivateTmp`.
 - **CI:** lint, format check and tests on Python 3.11 to 3.13, then a Docker build.
 
-## 10. The status page (`pulsewatch/static/index.html`)
+## 10. The status page (`pulsewatch/static/`)
 
-**One sentence:** a single static HTML file whose JavaScript fetches `/status` every 10 seconds and redraws a table.
+**One sentence:** a static HTML page whose JavaScript (`app.js`) fetches `/status` every 10 seconds and redraws a table.
 
-- Served by the `index` handler in `api.py` with `web.FileResponse`.
+- `index.html` is served by the `index` handler with `web.FileResponse`; `app.js` and `app.css` come from the `/static` route.
 - Uses `textContent`, never `innerHTML`, for anything from the API, so a target name like `<script>` can't inject code (XSS).
+- Second layer of XSS defense: every response carries `Content-Security-Policy: default-src 'self'`, so the browser refuses inline scripts and scripts from other sites. That's why the JS and CSS live in separate files instead of inside the HTML. `_add_security_headers` uses the `on_response_prepare` signal so error pages and files get the headers too. Also sent: `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
 - `fetch("status")` is a relative URL, so the page works at `/` locally and behind nginx without changes.
 - The incidents table calls `/incidents?limit=10` and shows "ongoing" in red for open ones.
 

@@ -54,6 +54,8 @@ git push ─> CI (lint, tests, shellcheck, full-stack smoke test)
 | `timeout_s < interval_s` enforced | Prevents two probes for the same target overlapping. | Rejects some configs that would technically work. |
 | Random start offset (jitter) | 50 targets with the same interval don't all fire at the same instant. | First result arrives up to 5 s later. |
 | Interval measured from probe start | The cadence stays steady even if a probe takes 4 s. | If a probe takes longer than the interval, the next one starts at once. |
+| Strict CSP, JS and CSS in separate files | Defense in depth against XSS on a public page, on top of `textContent`. Set in the app, so it works with or without nginx. | One more route (`/static`). |
+| Log only the exception type on webhook failure | The webhook URL is a secret and some errors print it. | Less detail when debugging; the type plus the status code is usually enough. |
 | `/healthz` based on last probe time | Answers "who monitors the monitor": if the loop hangs, health goes 503 and Docker or an outside checker notices. | It doesn't detect a broken webhook. |
 | Non-root Docker user, hardened systemd unit | Limits damage if the process is ever compromised. | Data dir ownership must be set up. |
 | nginx in front, only nginx published | One place for TLS, rate limiting and access rules; the app never faces the internet directly. | One more moving part to configure. |
