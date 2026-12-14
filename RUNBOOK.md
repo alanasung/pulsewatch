@@ -58,7 +58,7 @@ p95 latency over 2 seconds for 10 minutes. Users will notice before anything is 
 
 pulsewatch couldn't write to SQLite. Probing and alerts keep working, but results and incidents aren't saved, so the status page and `/incidents` go stale.
 
-1. `df -h`: a full disk is the usual cause. Free space, or lower `retention_days` in config.
+1. `df -h`: a full disk is the usual cause. See what is using it with `docker system df` and `sudo du -sh /var/lib/docker/containers/*`. Container logs are capped at 30 MB per service, so big usage there means rotation was removed. Free space, or lower `retention_days` in config.
 2. `dc logs pulsewatch | grep "database write failed"` shows the exception.
 3. `database is locked` means something else has the DB file open (for example a long-running `sqlite3` session you left open). Close it.
 
