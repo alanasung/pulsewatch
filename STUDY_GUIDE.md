@@ -32,6 +32,7 @@ pulsewatch gets a code review every morning, and each fix is added here. These a
 | Dec 12 | 29c2100 | One DB error ended the cleanup task forever, with no log until shutdown | `_prune_loop` catches errors and retries next hour | Exceptions in background asyncio tasks are silent until awaited |
 | Dec 13 | fd404a7 | A failed webhook could write the secret webhook URL to the logs | Log only the exception type, with a test that the URL never appears | Secrets must never reach logs |
 | Dec 13 | fd404a7 | The status page relied on one XSS defense | Strict `Content-Security-Policy` on every response; JS and CSS moved to files | Defense in depth; what CSP blocks |
+| Dec 14 | 08ccfa4 | Docker keeps container logs forever, so nginx logs would slowly fill the VPS disk | Shared `logging` block (3 x 10 MB) on every service; CI fails if one is missing | Log rotation; YAML anchors; "disk full" is a top real-world outage cause |
 
 ## How this lines up with the fellowship
 
