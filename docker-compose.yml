@@ -3,10 +3,19 @@
 # Only nginx is published to the host; everything else talks over the
 # internal Docker network.
 
+# Docker keeps container logs forever by default, which slowly fills a small
+# VPS disk. Every service uses this: at most 3 files of 10 MB each.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   pulsewatch:
     build: .
     restart: unless-stopped
+    logging: *logging
     environment:
       - PULSEWATCH_WEBHOOK_URL=${PULSEWATCH_WEBHOOK_URL:-}
     volumes:
@@ -16,6 +25,7 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
     volumes:
@@ -27,6 +37,7 @@ services:
   prometheus:
     image: prom/prometheus:v2.55.1
     restart: unless-stopped
+    logging: *logging
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
@@ -38,6 +49,7 @@ services:
   grafana:
     image: grafana/grafana:11.3.0
     restart: unless-stopped
+    logging: *logging
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-change-me}
       - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s/grafana/

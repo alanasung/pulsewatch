@@ -148,6 +148,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - **requirements.lock** pins exact versions of every runtime dependency, so a build next month installs exactly what was tested. Dependabot (`.github/dependabot.yml`) opens weekly PRs to update them, and CI tests each one.
 - **Dockerfile:** slim base image pinned to a patch version; dependencies installed from the lock file in their own layer (cached until the lock changes, so code-only rebuilds are fast); non-root user (uid 10001); `/data` created and owned by that user before switching to it; `HEALTHCHECK` calls `/healthz` with only the standard library, since `curl` isn't in slim images.
 - **docker-compose.yml:** `restart: unless-stopped`, config mounted read-only, data in a named volume so it survives rebuilds.
+- **Log rotation:** the `x-logging: &logging` block at the top is a YAML anchor; each service says `logging: *logging` to reuse it. Docker keeps container logs forever by default, so without this nginx access logs would slowly fill a small VPS disk. CI fails if any service is missing it (`docker compose config` + `jq`). The systemd version doesn't need this: journald rotates on its own.
 - **deploy/pulsewatch.service:** `Restart=on-failure`, `EnvironmentFile` for the webhook secret, and hardening: `ProtectSystem=strict` (filesystem read-only), `StateDirectory` (gives it one writable dir), `NoNewPrivileges`, `PrivateTmp`.
 - **CI:** lint, format check and tests on Python 3.11 to 3.13, then a Docker build.
 
@@ -199,7 +200,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 
 **One sentence:** every push runs CI; a green run on `main` triggers a deploy over SSH that pulls, rebuilds, smoke-tests and rolls back on failure.
 
-- `ci.yml` jobs: `test` (ruff + pytest on 3 Python versions), `shell` (shellcheck), `stack` (brings up the real Compose stack and runs `smoke-test.sh` against it).
+- `ci.yml` jobs: `test` (ruff + pytest on 3 Python versions), `shell` (shellcheck), `stack` (checks every service rotates its logs, then brings up the real Compose stack and runs `smoke-test.sh` against it).
 - `deploy.yml` triggers on `workflow_run` of `ci` with `conclusion == 'success'`, so a failing test can never deploy. `concurrency: deploy` stops two deploys racing each other.
 - SSH setup uses `ssh-keyscan` to record the server's host key instead of `StrictHostKeyChecking no`, which would accept any server, including an impostor.
 - `redeploy.sh`: `set -euo pipefail` (stop on any error, on unset variables, and on failures inside pipes). It saves the current commit, deploys the new one, runs the smoke test, and on failure: prints only the ERROR lines and tracebacks from the failed version, resets to the saved commit, rebuilds, and **smoke-tests the rollback too**. It exits 1 either way, so the GitHub Actions run goes red and you get notified.

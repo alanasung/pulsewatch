@@ -39,6 +39,14 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
+      - name: Every service rotates its logs
+        env: {GRAFANA_ADMIN_PASSWORD: ci, CERTBOT_EMAIL: ci@example.com}
+        run: |
+          for f in docker-compose.yml docker-compose.prod.yml; do
+            docker compose -f "$f" config --format json \
+              | jq -e '[.services[] | .logging.options["max-size"] != null] | all' \
+              || { echo "::error file=$f::a service has no log rotation"; exit 1; }
+          done
       - run: docker compose up -d --build
       - run: scripts/smoke-test.sh http://localhost
       - if: failure()
