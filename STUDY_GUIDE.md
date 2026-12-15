@@ -33,7 +33,7 @@ pulsewatch gets a code review every morning, and each fix is added here. These a
 | Dec 13 | fd404a7 | A failed webhook could write the secret webhook URL to the logs | Log only the exception type, with a test that the URL never appears | Secrets must never reach logs |
 | Dec 13 | fd404a7 | The status page relied on one XSS defense | Strict `Content-Security-Policy` on every response; JS and CSS moved to files | Defense in depth; what CSP blocks |
 | Dec 14 | 08ccfa4 | Docker keeps container logs forever, so nginx logs would slowly fill the VPS disk | Shared `logging` block (3 x 10 MB) on every service; CI fails if one is missing | Log rotation; YAML anchors; "disk full" is a top real-world outage cause |
-| Dec 15 | COMMIT | If the image build failed, `redeploy.sh` exited with no rollback, leaving the server on the broken commit | Build and smoke-test failures both call one `rollback` function; a test runs the real script with fake Docker | `set -e` pitfalls; testing shell scripts with fakes |
+| Dec 15 | 0298190 | If the image build failed, `redeploy.sh` exited with no rollback, leaving the server on the broken commit | Build and smoke-test failures both call one `rollback` function; a test runs the real script with fake Docker | `set -e` pitfalls; testing shell scripts with fakes |
 
 ## How this lines up with the fellowship
 
