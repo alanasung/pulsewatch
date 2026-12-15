@@ -62,6 +62,7 @@ git push ─> CI (lint, tests, shellcheck, full-stack smoke test)
 | nginx in front, only nginx published | One place for TLS, rate limiting and access rules; the app never faces the internet directly. | One more moving part to configure. |
 | Prometheus alert rules as well as pulsewatch's own alerts | pulsewatch alerts on the targets; Prometheus alerts on pulsewatch itself (`PulsewatchUnreachable`), so a dead monitor is noticed. | Two alerting paths to keep consistent. |
 | Deploy only after CI passes, with smoke test and verified automatic rollback | A bad commit is caught before or right after it ships, and the previous version comes back without anyone logging in. | Rollback restores code, not data; a bad database migration would need more. |
+| Test redeploy.sh with fakes instead of Docker | Runs in a second on every CI run and covers each path (deploy, failed build, failed smoke test). | Doesn't prove Docker itself behaves; the full rehearsal on a test server covers that. |
 | `up -d --build` instead of `down` then `up` | Only changed containers restart, so Prometheus and Grafana keep running during a deploy. | pulsewatch itself has a few seconds of downtime while its container is replaced. |
 
 ## Failure modes
