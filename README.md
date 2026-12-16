@@ -14,7 +14,7 @@ The point of the project is the production details: timeouts, retries, alert fat
 - **`/metrics`** in Prometheus text format
 - **`/healthz`** so something outside can check that pulsewatch itself is alive
 - A small **status page** at `/` that refreshes every 10 seconds
-- A full **production stack** in Docker Compose: nginx reverse proxy (HTTPS via Let's Encrypt, rate limiting), Prometheus with alert rules, and a provisioned Grafana dashboard
+- A full **production stack** in Docker Compose: nginx reverse proxy (HTTPS via Let's Encrypt, rate limiting), Prometheus with alert rules, Alertmanager sending them to Discord, and a provisioned Grafana dashboard
 - **Continuous deployment** to a VPS: after CI passes on `main`, GitHub Actions SSHes in, redeploys, runs a smoke test, and rolls back automatically if it fails
 - Runs under **Docker** (with a `HEALTHCHECK`) or **systemd** (with sandboxing), and shuts down cleanly on `SIGTERM`
 - Old results are pruned automatically (default: 7 days)

@@ -1,6 +1,6 @@
 # Runbook
 
-What to do when an alert fires. Each section matches an alert name in `deploy/prometheus/rules.yml` or a pulsewatch webhook alert. Commands assume you're on the VPS in `~/pulsewatch`, with `alias dc='docker compose -f docker-compose.prod.yml'`.
+What to do when an alert fires. Each section matches an alert name in `deploy/prometheus/rules.yml` (delivered to Discord by Alertmanager) or a pulsewatch webhook alert. Commands assume you're on the VPS in `~/pulsewatch`, with `alias dc='docker compose -f docker-compose.prod.yml'`.
 
 **First 2 minutes, every time:**
 
@@ -75,6 +75,12 @@ pulsewatch retries a failed webhook 3 times (1 s, 2 s apart) on network errors, 
 
 1. `dc logs pulsewatch | grep -i webhook`
 2. `400` or `404` usually means the webhook was deleted or the URL in `.env` is wrong. Create a new one, update `.env`, then `dc up -d pulsewatch`.
+
+## Silencing an alert during planned work
+
+Before a planned restart or maintenance, silence the noise instead of ignoring it:
+`dc exec alertmanager amtool silence add alertname=TargetDown target=<name> --duration=1h --comment="planned maintenance" --alertmanager.url=http://localhost:9093`.
+List silences with `amtool silence query`, remove one early with `amtool silence expire <id>`. Silences survive restarts (stored in the `alertmanager-data` volume).
 
 ## After any incident
 
