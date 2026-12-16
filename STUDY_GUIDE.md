@@ -34,6 +34,7 @@ pulsewatch gets a code review every morning, and each fix is added here. These a
 | Dec 13 | fd404a7 | The status page relied on one XSS defense | Strict `Content-Security-Policy` on every response; JS and CSS moved to files | Defense in depth; what CSP blocks |
 | Dec 14 | 08ccfa4 | Docker keeps container logs forever, so nginx logs would slowly fill the VPS disk | Shared `logging` block (3 x 10 MB) on every service; CI fails if one is missing | Log rotation; YAML anchors; "disk full" is a top real-world outage cause |
 | Dec 15 | 0298190 | If the image build failed, `redeploy.sh` exited with no rollback, leaving the server on the broken commit | Build and smoke-test failures both call one `rollback` function; a test runs the real script with fake Docker | `set -e` pitfalls; testing shell scripts with fakes |
+| Dec 16 | 2fbdb31, cc9dc95 | Prometheus evaluated the alert rules but had nowhere to send them, so "pulsewatch is down" alerted nobody | Alertmanager posts firing rules to Discord, URL passed as a Compose secret; CI validates configs with promtool/amtool | Rule evaluation vs alert delivery; test the whole alert path; Compose secrets |
 
 ## How this lines up with the fellowship
 
