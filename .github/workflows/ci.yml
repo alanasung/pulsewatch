@@ -12,8 +12,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -c requirements.lock -e ".[dev]"
@@ -25,7 +25,7 @@ jobs:
   shell:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: shellcheck scripts/*.sh
       - name: Lint workflow files
         run: |
@@ -41,7 +41,7 @@ jobs:
       # Compose refuses to start if a secret's variable is unset; empty is fine.
       PULSEWATCH_WEBHOOK_URL: ""
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Every service rotates its logs
         env: {GRAFANA_ADMIN_PASSWORD: ci, CERTBOT_EMAIL: ci@example.com}
         run: |
