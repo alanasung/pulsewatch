@@ -57,9 +57,9 @@ LOADTEST.md describes a real bug found by load testing: a hidden library default
 
 Be direct. Past applicants were asked this, and the application warns against AI-written work, so a vague answer is worse than an honest one. Adjust this to what you actually did:
 
-> "Yes. I used Claude to generate the first version of the project, and I say so in the first commit. Since then I've spent about seven weeks making it mine. I studied every file until I could explain it, and I deployed and ran it on my own VM. I also wrote two features myself: persisting alert state across restarts and a TLS expiry check. The most useful thing I learned was [your real answer, for example why alerts only fire on state changes]."
+> "Yes. I used Claude to generate the first version of the project. Since then I've spent about seven weeks making it mine. I studied every file until I could explain it, and I deployed and ran it on my own VM. I also wrote two features myself: persisting alert state across restarts and a TLS expiry check. The most useful thing I learned was [your real answer, for example why alerts only fire on state changes]."
 
-Also add a short line to the README, such as "The initial version was generated with Claude; later features and deployment are my own." That way the repo and your answer match.
+Your commit history no longer credits Claude, so your spoken answer is now the main place you disclose it. Say it plainly and early; being caught out later would hurt far more than the AI use itself.
 
 ## Linux and PE topics to brush up on
 
