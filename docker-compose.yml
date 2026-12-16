@@ -46,6 +46,16 @@ services:
       - ./deploy/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
       - prometheus-data:/prometheus
 
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager  # remembers silences across restarts
+    secrets:
+      - alert_webhook  # appears as /run/secrets/alert_webhook
+
   grafana:
     image: grafana/grafana:11.3.0
     restart: unless-stopped
@@ -66,3 +76,10 @@ volumes:
   pulsewatch-data:
   prometheus-data:
   grafana-data:
+  alertmanager-data:
+
+# The webhook URL is a secret: Compose writes it from .env into a file only
+# the alertmanager container can read, instead of putting it in a config file.
+secrets:
+  alert_webhook:
+    environment: PULSEWATCH_WEBHOOK_URL

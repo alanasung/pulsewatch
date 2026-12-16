@@ -179,9 +179,9 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - *What's a reverse proxy, and why use one?* A server that receives requests and forwards them to backends. It gives one place for TLS, rate limits and access control, and the app never faces the internet directly.
 - *What happens if pulsewatch is down?* nginx returns 502 Bad Gateway; the `nginx-proxy` target in pulsewatch's own config and Prometheus's `PulsewatchUnreachable` rule would both notice.
 
-## 12. Prometheus and Grafana (`deploy/prometheus/`, `deploy/grafana/`)
+## 12. Prometheus, Alertmanager and Grafana (`deploy/prometheus/`, `deploy/alertmanager/`, `deploy/grafana/`)
 
-**One sentence:** Prometheus pulls `/metrics` every 15 seconds and evaluates alert rules; Grafana draws dashboards from Prometheus.
+**One sentence:** Prometheus pulls `/metrics` every 15 seconds and evaluates alert rules, Alertmanager sends the firing ones to Discord, and Grafana draws dashboards from Prometheus.
 
 - **Pull model:** Prometheus scrapes targets; the app doesn't push. If a scrape fails, Prometheus records `up{job="pulsewatch"} = 0`, which is how `PulsewatchUnreachable` works.
 - `for: 2m` on a rule: the condition must hold for 2 minutes before firing, the same anti-flapping idea as `failure_threshold`.
@@ -189,11 +189,16 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - Every rule has a `runbook` annotation pointing at its section in RUNBOOK.md, so whoever gets paged knows the first steps.
 - `TargetFlapping` uses `increase(...[15m]) > 5 and on (target) pulsewatch_up == 1`: lots of failures while still up means flaky, not down.
 - `rate(pulsewatch_checks_total{result="fail"}[5m]) * 60` = failed checks per minute. You `rate()` a counter, never graph the raw counter.
+- **Prometheus decides, Alertmanager delivers.** Prometheus only evaluates rules; the `alerting:` block in `prometheus.yml` sends firing alerts to Alertmanager, which groups them (`group_by: [alertname, target]`), waits 30 s so related alerts arrive together, repeats every 4 h while still firing, and posts to Discord, including a "resolved" message. Before Dec 16 this block was missing, so every rule fired into the void: a good example of "test the alert path, not just the rule".
+- The webhook URL reaches Alertmanager as a **Compose secret** (`secrets: alert_webhook: environment: PULSEWATCH_WEBHOOK_URL`), mounted as `/run/secrets/alert_webhook` and read with `webhook_url_file`. It never appears in a config file or in `docker inspect`'s environment.
+- CI runs `promtool check config` and `amtool check-config`, so a typo in either config fails the build instead of the deploy.
 - Grafana is **provisioned** from files (data source and dashboard JSON), so a fresh server gets the same dashboard with no clicking. That's configuration as code.
 - `GF_SERVER_SERVE_FROM_SUB_PATH` lets Grafana live at `/grafana/` behind nginx.
 
 **Likely questions**
 - *Why does pulsewatch alert and Prometheus alert too?* They watch different things. pulsewatch watches the targets; Prometheus watches pulsewatch. A monitor that can only report on others can't tell you when it has died.
+- *How do you know an alert would actually reach you?* I ran the real Alertmanager against a fake Discord server and injected an alert with its API: the message arrived. On the VPS, test it for real with `dc exec alertmanager amtool alert add test severity=warning --alertmanager.url=http://localhost:9093`.
+- *What if the whole VPS dies?* Then nothing on it can alert, Alertmanager included. Point a free external checker (for example Healthchecks.io or UptimeRobot) at `https://your-domain/healthz`. That's the last layer of "who watches the watcher".
 - *Gauge vs counter vs histogram?* Gauge goes up and down; counter only goes up; a histogram buckets observations so you can compute percentiles. Latency should really be a histogram so you can graph p95; that's a good "what would you improve" answer.
 
 ## 13. Deploy pipeline (`.github/workflows/`, `scripts/`)

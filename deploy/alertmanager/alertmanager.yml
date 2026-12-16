@@ -1,0 +1,20 @@
+# Alertmanager turns firing Prometheus rules (deploy/prometheus/rules.yml)
+# into notifications. Without it the rules are evaluated but nobody hears
+# about them, including PulsewatchUnreachable: "the monitor itself is down".
+#
+# It posts to the same Discord webhook as pulsewatch. Compose passes the URL
+# in as a secret file, so it never sits in this file or in git.
+# (Using Slack instead? Swap discord_configs for slack_configs with api_url_file.)
+
+route:
+  receiver: discord
+  group_by: [alertname, target]  # one message per rule per target
+  group_wait: 30s       # wait briefly so related alerts arrive together
+  group_interval: 5m
+  repeat_interval: 4h   # remind again if still firing, but don't spam
+
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /run/secrets/alert_webhook
+        send_resolved: true  # also say when it's fixed

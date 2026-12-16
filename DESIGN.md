@@ -54,6 +54,7 @@ git push ─> CI (lint, tests, shellcheck, full-stack smoke test)
 | `timeout_s < interval_s` enforced | Prevents two probes for the same target overlapping. | Rejects some configs that would technically work. |
 | Random start offset (jitter) | 50 targets with the same interval don't all fire at the same instant. | First result arrives up to 5 s later. |
 | Interval measured from probe start | The cadence stays steady even if a probe takes 4 s. | If a probe takes longer than the interval, the next one starts at once. |
+| Alertmanager for Prometheus alerts, posting to the same Discord webhook | Rules alone notify nobody; this is the standard Prometheus delivery path, with grouping, repeats and silences. Webhook URL passed as a Compose secret. | One more container; two alert paths (pulsewatch for targets, Alertmanager for the monitoring stack). |
 | Log rotation on every container (3 x 10 MB) | Docker keeps logs forever by default; a full disk would stop SQLite writes. CI enforces it. | Older logs are gone after ~30 MB; ship logs elsewhere if you need history. |
 | Strict CSP, JS and CSS in separate files | Defense in depth against XSS on a public page, on top of `textContent`. Set in the app, so it works with or without nginx. | One more route (`/static`). |
 | Log only the exception type on webhook failure | The webhook URL is a secret and some errors print it. | Less detail when debugging; the type plus the status code is usually enough. |
@@ -85,4 +86,4 @@ git push ─> CI (lint, tests, shellcheck, full-stack smoke test)
 3. **Single location.** A network problem on the monitoring box looks like every target being down. Fix: run probes from two regions and only alert when both agree.
 4. **No reminders or escalation** for long outages.
 5. **No TLS certificate expiry check**, a classic cause of outages. It would be a third probe kind.
-6. **No dashboard.** Prometheus + Grafana can read `/metrics` today.
+6. **Nothing off-box watches the VPS.** If the server dies, every alert path dies with it. Fix: a free external check on `/healthz`.
