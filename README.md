@@ -42,6 +42,7 @@ To get alerts in Discord or Slack, create an incoming webhook and run with `PULS
 ### Full stack with Docker Compose
 
 ```bash
+cp .env.example .env   # once; add your Discord webhook URL to get alerts
 docker compose up -d --build
 scripts/smoke-test.sh http://localhost
 ```
