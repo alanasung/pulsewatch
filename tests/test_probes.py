@@ -60,3 +60,22 @@ def test_tcp_timeout_reported_as_timeout():
     r = asyncio.run(probe(t))
     assert not r.ok
     assert r.error == "timeout" or "Error" in r.error
+
+
+def test_tcp_probe_times_out_if_close_hangs(monkeypatch):
+    """A connection that never finishes closing must not freeze the loop."""
+
+    class StuckWriter:
+        def close(self):
+            pass
+
+        async def wait_closed(self):
+            await asyncio.sleep(3600)  # the peer never finishes the close
+
+    async def fake_open_connection(host, port):
+        return None, StuckWriter()
+
+    monkeypatch.setattr(asyncio, "open_connection", fake_open_connection)
+    t = Target("stuck", "tcp", host="127.0.0.1", port=1, timeout_s=0.2, retries=0)
+    r = asyncio.run(asyncio.wait_for(probe(t), timeout=5))
+    assert not r.ok and r.error == "timeout"

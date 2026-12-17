@@ -30,7 +30,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 **One sentence:** runs an HTTP or TCP check with a timeout and retries, and always returns a `ProbeResult`, never raises.
 
 - `_http_once`: GET with `ClientTimeout(total=timeout_s)`. Healthy means the status equals `expect_status`. Redirects are followed.
-- `_tcp_once`: `asyncio.open_connection` wrapped in `asyncio.wait_for(..., timeout)`. Healthy means the TCP handshake finished. Then it closes the socket politely (`close()` + `wait_closed()`).
+- `_tcp_once`: the whole thing runs inside `async with asyncio.timeout(target.timeout_s)`: connect, then close politely (`close()` + `wait_closed()`). Healthy means the handshake finished. The timeout used to cover only the connect, so a close that never completed could freeze that target's loop forever, and `/healthz` wouldn't notice because other targets kept ticking. Rule of thumb: every network wait needs a timeout, including the cleanup.
 - `probe()`: the loop runs `retries + 1` times. Between failures it sleeps `0.5 × 2^attempt` (0.5 s, 1 s, 2 s): exponential backoff.
 - `except Exception` catches everything and turns it into an error string with `_describe`. A timeout becomes the word `"timeout"`; anything else becomes `ExceptionType: message`.
 - `time.time()` records *when* (wall clock, for storage). `time.perf_counter()` measures *how long* (monotonic and high-resolution, so it can't jump if the system clock changes).

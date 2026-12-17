@@ -38,10 +38,12 @@ async def _http_once(session: aiohttp.ClientSession, target: Target) -> str | No
 
 async def _tcp_once(target: Target) -> str | None:
     """Healthy means the TCP handshake completed within the timeout."""
-    conn = asyncio.open_connection(target.host, target.port)
-    _reader, writer = await asyncio.wait_for(conn, timeout=target.timeout_s)
-    writer.close()
-    await writer.wait_closed()
+    # The timeout covers connect *and* close: a close that never finishes
+    # would otherwise freeze this target's loop forever, silently.
+    async with asyncio.timeout(target.timeout_s):
+        _reader, writer = await asyncio.open_connection(target.host, target.port)
+        writer.close()
+        await writer.wait_closed()
     return None
 
 
