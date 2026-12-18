@@ -37,6 +37,7 @@ pulsewatch gets a code review every morning, and each fix is added here. These a
 | Dec 16 | 2fbdb31, cc9dc95 | Prometheus evaluated the alert rules but had nowhere to send them, so "pulsewatch is down" alerted nobody | Alertmanager posts firing rules to Discord, URL passed as a Compose secret; CI validates configs with promtool/amtool | Rule evaluation vs alert delivery; test the whole alert path; Compose secrets |
 | Dec 17 | 9ffdc3e | The TCP probe timeout covered only the connect; a hung close would freeze that target forever while `/healthz` stayed green | `async with asyncio.timeout()` around connect and close | Every network wait needs a timeout, cleanup included; partial failure hides behind global health checks |
 | Dec 17 | 8ef621c | Dependabot PRs were built on the old history, so merging would bring back the removed commits | Closed them and applied the same updates directly | Rewriting history invalidates open branches and PRs |
+| Dec 18 | 49cc54c | `/healthz` measured "time since last probe" with the wall clock, which jumps when NTP corrects it | Use `time.monotonic()` for durations | Wall clock vs monotonic clock; why durations must never use `time.time()` |
 
 ## How this lines up with the fellowship
 
