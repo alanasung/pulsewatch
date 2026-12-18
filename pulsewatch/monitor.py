@@ -47,7 +47,7 @@ class Monitor:
         self.tracker = AlertTracker(config.settings.failure_threshold)
         self.notifier = WebhookNotifier(config.settings.webhook_url, session)
         self.metrics = Metrics()
-        self.last_tick = time.time()  # updated after every probe; read by /healthz
+        self.last_tick = time.monotonic()  # updated after every probe; read by /healthz
         self._tasks: list[asyncio.Task[None]] = []
 
     async def _db(self, fn: Callable[..., object], *args: object) -> None:
@@ -64,7 +64,7 @@ class Monitor:
 
     async def run_once(self, target: Target) -> None:
         result = await probe(target, self.session)
-        self.last_tick = time.time()
+        self.last_tick = time.monotonic()
 
         await self._db(self.store.save, result)
         self.metrics.record(result.target, result.ok, result.latency_ms)

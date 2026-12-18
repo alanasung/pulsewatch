@@ -131,6 +131,7 @@ Study notes for explaining pulsewatch line by line. Read each file next to its s
 - `/targets/{name}/history` validates input: unknown target → 404; `hours` not a number or outside 0 to 720 → 400. `raise ... from None` hides the internal `ValueError` from the traceback.
 
 **Likely questions**
+- *Why `time.monotonic()` for the age and not `time.time()`?* The wall clock can jump when NTP corrects it. A jump forward would make a healthy monitor return 503 (and fail a deploy's smoke test); a jump back would hide a real hang. Monotonic time only moves forward at a steady rate, so use it for measuring durations and `time.time()` only for timestamps you store or show.
 - *Why is healthz based on time since last probe and not just "return 200"?* A process can be running but stuck. Returning 200 unconditionally only proves the web server works.
 - *Is the API authenticated?* No. It binds to `127.0.0.1` by default. To expose it, I'd put it behind a reverse proxy with auth or on a private network.
 

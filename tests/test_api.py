@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import aiohttp
 from aiohttp.test_utils import TestClient, TestServer
@@ -52,3 +53,18 @@ def test_endpoints(make_store):
     assert "mttr_7d_s" in status[0]
     assert hist == 200 and missing == 404 and bad == 400
     assert 'pulsewatch_up{target="web"} 1' in metrics
+
+
+def test_healthz_ignores_wall_clock_jumps(make_store, monkeypatch):
+    """NTP moving the system clock must not make a healthy monitor look dead."""
+
+    async def main():
+        cfg = parse_config({"targets": [{"name": "web", "kind": "http", "url": "http://x"}]})
+        async with aiohttp.ClientSession() as session:
+            mon = Monitor(cfg, make_store(), session)
+            async with TestClient(TestServer(create_app(mon))) as client:
+                real_time = time.time
+                monkeypatch.setattr(time, "time", lambda: real_time() + 3600)
+                return (await client.get("/healthz")).status
+
+    assert asyncio.run(main()) == 200

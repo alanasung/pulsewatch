@@ -42,7 +42,9 @@ async def healthz(request: web.Request) -> web.Response:
     mon = _monitor(request)
     shortest = min(t.interval_s for t in mon.config.targets)
     stale_after = shortest * 3 + 30
-    age = time.time() - mon.last_tick
+    # Monotonic clock: it never jumps when NTP corrects the system time, so a
+    # clock change can't fake an outage or hide a real hang.
+    age = time.monotonic() - mon.last_tick
     body = {"ok": age < stale_after, "seconds_since_last_probe": round(age, 1)}
     return web.json_response(body, status=200 if body["ok"] else 503)
 
